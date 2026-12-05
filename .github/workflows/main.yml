@@ -1,18 +1,83 @@
-
-name: Update VPN Servers
+name: Android CI and APK
 
 on:
   workflow_dispatch:
   push:
     branches:
       - main
-  schedule:
-    - cron: '0 */6 * * *'
+
+permissions:
+  contents: read
+
+concurrency:
+  group: vpn-ras333kh-android-${{ github.ref }}
+  cancel-in-progress: true
 
 jobs:
-  update:
+  verify-and-build:
+    name: Test, lint and build APK
     runs-on: ubuntu-latest
-
+    timeout-minutes: 30
     steps:
       - name: Checkout repository
         uses: actions/checkout@v7
+
+      - name: Set up Java 17
+        uses: actions/setup-java@v4
+        with:
+          distribution: temurin
+          java-version: '17'
+
+      - name: Set up Android SDK
+        uses: android-actions/setup-android@v4
+        with:
+          accept-android-sdk-licenses: true
+          packages: platform-tools
+
+      - name: Install Android SDK packages
+        run: sdkmanager "platforms;android-35" "build-tools;35.0.0"
+
+      - name: Set up Gradle
+        uses: gradle/actions/setup-gradle@v4
+        with:
+          gradle-version: '8.9'
+
+      - name: Verify required project files
+        run: |
+          test -f settings.gradle.kts
+          test -f build.gradle.kts
+          test -f gradle.properties
+          test -f app/build.gradle.kts
+          test -f app/src/main/AndroidManifest.xml
+          test -f app/src/main/java/com/ras333kh/vpn/MainActivity.kt
+          test -f app/src/main/java/com/ras333kh/vpn/VpnGateRepository.kt
+          test -f app/src/main/java/com/ras333kh/vpn/VpnConfigSanitizer.kt
+          test -f app/src/main/java/com/ras333kh/vpn/OpenVpnApiController.kt
+          test -f app/src/main/aidl/de/blinkt/openvpn/api/IOpenVPNAPIService.aidl
+
+      - name: Run unit tests, lint and build
+        run: gradle --no-daemon clean testDebugUnitTest lintDebug assembleDebug
+
+      - name: Calculate APK checksum
+        run: sha256sum app/build/outputs/apk/debug/app-debug.apk | tee app-debug.apk.sha256
+
+      - name: Upload debug APK and checksum
+        uses: actions/upload-artifact@v4
+        with:
+          name: vpn-ras333kh-v0.6-debug-apk
+          path: |
+            app/build/outputs/apk/debug/app-debug.apk
+            app-debug.apk.sha256
+          if-no-files-found: error
+          retention-days: 14
+
+      - name: Upload test and lint reports
+        if: always()
+        uses: actions/upload-artifact@v4
+        with:
+          name: vpn-ras333kh-ci-reports
+          path: |
+            app/build/reports/tests/testDebugUnitTest/
+            app/build/reports/lint-results-debug.html
+          if-no-files-found: warn
+          retention-days: 14
