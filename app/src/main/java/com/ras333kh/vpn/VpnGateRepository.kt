@@ -137,7 +137,7 @@ class VpnGateRepository {
     /** Extracts mirror homepages such as http://HOST:PORT/en/ from copied email text. */
     fun extractMirrorAddresses(text: String): List<String> {
         val urlPattern = Regex("""(?i)https?://[^\s"'<>]+""")
-        val mirrorPath = Regex("(?i)^/(en|ja|cn|zh|jp)/?$")
+        val mirrorPath = Regex("(?i)^/(?:en|ja|cn|zh|jp)?/?$")
         return urlPattern.findAll(text).mapNotNull { match ->
             val value = match.value.trim().trimEnd('.', ',', ';', ')', ']', '}', '،', '؛')
             runCatching {
